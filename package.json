@@ -1,0 +1,12 @@
+{
+  "name": "xuexitong-double-click-launcher",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Double-click launcher for the local Xuexitong course player script.",
+  "scripts": {
+    "check": "node --check browser-runner.js && node --check v3_optimized.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

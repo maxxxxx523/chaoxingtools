@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.env
+.env.*
+~$*.docx
+Thumbs.db
+.DS_Store
