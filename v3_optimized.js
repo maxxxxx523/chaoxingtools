@@ -31,7 +31,8 @@
             const tree = $('#coursetree');
             const chapterRows = tree.children('ul').children('li');
             const learningNodes = chapterRows.find('.posCatalog_select:not(.firstLayer)');
-            if (chapterRows.length > 0 && learningNodes.length > 0) {
+            const statusMarkers = chapterRows.find('.icon_Completed, .jobUnfinishCount');
+            if (chapterRows.length > 0 && learningNodes.length > 0 && statusMarkers.length > 0) {
                 clearInterval(window[BOOT_TIMER_KEY]);
                 window[BOOT_TIMER_KEY] = null;
                 initializePlayer();
@@ -70,8 +71,10 @@
             _cellData: {
                 cells: 0,
                 nCells: 0,
+                completedCells: 0,
                 currentCellIndex: 0,
                 currentNCellIndex: 0,
+                currentChapterId: "",
                 currentVideoTitle: "",
             },
             get cellData() {
@@ -81,12 +84,19 @@
                 console.log("%c=== 学习通自动刷课脚本 V3 优化版启动 ===", "color:#4CAF50;font-size:16px;font-weight:bold");
                 this._nextUnitPending = false;
                 this._chapterAdvanceTimes = 0;
+                this._completedInSession = new Set();
                 this._getTreeContainer();
-                this._initCellData();
+                const firstIncomplete = this._initCellData();
                 this._videoEl = null;
                 this._getVideoEl();
                 this._clearCheckInterval();
                 this._bindStepNavigation();
+
+                if (firstIncomplete && !this._isSelectedUnitLoaded(firstIncomplete)) {
+                    console.log(`%c当前页面不是第一个未完成视频，正在切换到：${firstIncomplete.title}`, "color:#FF9800;font-weight:bold");
+                    this.playCurrentIndex(firstIncomplete.element);
+                    return;
+                }
                 this.play();
             },
             nextUnit() {
@@ -96,29 +106,20 @@
                 }
                 this._nextUnitPending = true;
                 this._clearCheckInterval();
-                console.log("%c=== 准备切换到下一小节 ===", "color:#2196F3;font-size:14px");
+                console.log("%c=== 正在查找第一个未完成视频 ===", "color:#2196F3;font-size:14px");
                 try {
-                    const el = this._getTreeContainer();
-                    const cells = el.children("ul").children("li");
-                    const nCells = $(cells.get(this._cellData.currentCellIndex)).find('.posCatalog_select:not(.firstLayer)');
-
-                    if (nCells.length > this._cellData.currentNCellIndex + 1) {
-                        const nextNIndex = this._cellData.currentNCellIndex + 1;
-                        console.log(`%c切换到同章节下一个视频: ${nextNIndex + 1}/${nCells.length}`, "color:#FF9800");
-                        this.playCurrentIndex(nCells.get(nextNIndex));
-                    } else {
-                        const nextIndex = this._cellData.currentCellIndex + 1;
-                        if (nextIndex >= cells.length) {
-                            console.log("%c=====================================", "color:#4CAF50;font-size:16px");
-                            console.log("%c==============本课程学习完成了==============", "color:#4CAF50;font-size:16px;font-weight:bold");
-                            console.log("%c=====================================", "color:#4CAF50;font-size:16px");
-                            return;
-                        }
-                        console.log(`%c切换到下一个章节: ${nextIndex + 1}/${cells.length}`, "color:#FF9800");
-                        this._cellData.currentCellIndex = nextIndex;
-                        this._cellData.currentNCellIndex = 0;
-                        this.playCurrentIndex();
+                    const target = this._findFirstIncompleteUnit(this._cellData.currentChapterId);
+                    if (!target) {
+                        this._nextUnitPending = false;
+                        console.log("%c=====================================", "color:#4CAF50;font-size:16px");
+                        console.log("%c=========未发现更多未完成视频=========", "color:#4CAF50;font-size:16px;font-weight:bold");
+                        console.log("%c=====================================", "color:#4CAF50;font-size:16px");
+                        return;
                     }
+
+                    this._applySelectedUnit(target);
+                    console.log(`%c切换到第一个未完成视频：${target.title}`, "color:#FF9800;font-weight:bold");
+                    this.playCurrentIndex(target.element);
                 } catch (error) {
                     this._nextUnitPending = false;
                     console.error('切换下一小节失败:', error);
@@ -188,6 +189,7 @@
 
                     if (video.ended && this._isPlaying) {
                         console.log("%c检测到视频结束，准备切换下一个...", "color:#9C27B0");
+                        this._markCurrentUnitCompleted();
                         this._isPlaying = false;
                         setTimeout(() => this.nextUnit(), 1000);
                     }
@@ -401,76 +403,103 @@
                 }, 3000);
             },
             _initCellData() {
+                const firstIncomplete = this._findFirstIncompleteUnit();
+                if (firstIncomplete) {
+                    this._applySelectedUnit(firstIncomplete);
+                    console.log(`%c课程信息: ${this._cellData.cells}章, ${this._cellData.nCells}节, 已完成 ${this._cellData.completedCells} 节；第一个未完成视频: "${firstIncomplete.title}"`, "color:#607D8B");
+                } else {
+                    console.warn("%c课程目录中未找到可播放的未完成视频", "color:#FF9800");
+                }
+                return firstIncomplete;
+            },
+            _findFirstIncompleteUnit(excludeChapterId = '') {
                 const el = this._getTreeContainer();
                 const cells = el.children("ul").children("li");
                 this._cellData.cells = cells.length;
                 let nCellCounts = 0;
-                const chapterId = this._getChapterIdFromPage();
-                let currentMatch = null;
-                let visibleActiveMatch = null;
-                let lastActiveMatch = null;
+                let completedCells = 0;
+                let firstIncomplete = null;
 
                 cells.each((i, v) => {
                     const nCells = $(v).find('.posCatalog_select:not(.firstLayer)');
                     nCellCounts += nCells.length;
                     nCells.each((j, e) => {
                         const _el = $(e);
-                        const match = { chapterIndex: i, cellIndex: j, element: _el };
-                        if (chapterId && this._matchesChapterId(_el, chapterId)) {
-                            currentMatch = match;
+                        const title = this._getCatalogNodeTitle(_el);
+                        const chapterId = this._getCatalogNodeChapterId(_el);
+                        if (this._isCatalogNodeCompleted(_el, chapterId)) {
+                            completedCells++;
+                            return;
                         }
-                        if (_el.hasClass("posCatalog_active")) {
-                            lastActiveMatch = match;
-                            if (this._isElementRendered(e)) {
-                                visibleActiveMatch = match;
-                            }
+                        if (!firstIncomplete &&
+                            chapterId !== excludeChapterId &&
+                            !this._isNonVideoCatalogTitle(title)) {
+                            firstIncomplete = {
+                                chapterIndex: i,
+                                cellIndex: j,
+                                chapterId,
+                                title,
+                                element: _el,
+                            };
                         }
                     });
                 });
 
                 this._cellData.nCells = nCellCounts;
-
-                const positionSource = currentMatch ? '课程地址' : (visibleActiveMatch || lastActiveMatch ? '当前激活节点' : '');
-                const selectedMatch = currentMatch || visibleActiveMatch || lastActiveMatch;
-                if (selectedMatch) {
-                    this._cellData.currentCellIndex = selectedMatch.chapterIndex;
-                    this._cellData.currentNCellIndex = selectedMatch.cellIndex;
-                    const titleSpan = selectedMatch.element.find('.posCatalog_name')[0];
-                    this._cellData.currentVideoTitle = titleSpan ? ($(titleSpan).attr('title') || '') : '';
-                } else if (nCellCounts > 0) {
-                    console.warn("%c未找到当前激活的视频节点，可能需要手动选择", "color:#FF9800");
+                this._cellData.completedCells = completedCells;
+                return firstIncomplete;
+            },
+            _applySelectedUnit(match) {
+                this._cellData.currentCellIndex = match.chapterIndex;
+                this._cellData.currentNCellIndex = match.cellIndex;
+                this._cellData.currentChapterId = match.chapterId;
+                this._cellData.currentVideoTitle = match.title;
+                this._scrollIntoTreeView(match.element.get(0));
+            },
+            _getCatalogNodeTitle($element) {
+                const titleSpan = $element.find('.posCatalog_name')[0];
+                if (!titleSpan) return '';
+                return String($(titleSpan).attr('title') || titleSpan.textContent || '').trim();
+            },
+            _getCatalogNodeChapterId($element) {
+                const element = $element.get(0);
+                if (!element) return '';
+                const values = [
+                    element.id,
+                    element.getAttribute('onclick'),
+                ];
+                for (const value of values) {
+                    if (!value) continue;
+                    const chapterMatch = String(value).match(/(?:cur|chapterId[=:]\s*['"]?)(\d+)/i);
+                    if (chapterMatch) return chapterMatch[1];
                 }
-
-                if (selectedMatch) {
-                    this._scrollIntoTreeView(selectedMatch.element.get(0));
+                return '';
+            },
+            _isCatalogNodeCompleted($element, chapterId) {
+                if (chapterId && this._completedInSession.has(chapterId)) {
+                    return true;
                 }
-
-                console.log(`%c课程信息: ${this._cellData.cells}章, ${this._cellData.nCells}节, 当前: 第${this._cellData.currentCellIndex + 1}章第${this._cellData.currentNCellIndex + 1}节${positionSource ? `（按${positionSource}定位）` : ''}`, "color:#607D8B");
+                return $element.find('.icon_Completed, .icon_completed').length > 0;
+            },
+            _isNonVideoCatalogTitle(title) {
+                return /章节测验|章节测试|^(?:阅读|调查问卷|问卷|考试|作业|讨论|资料|直播)(?:\s|[:：]|$)/.test(String(title || '').trim());
+            },
+            _isSelectedUnitLoaded(match) {
+                if (!match) return false;
+                if (match.element.hasClass('posCatalog_active')) {
+                    return true;
+                }
+                const pageChapterId = this._getChapterIdFromPage();
+                return Boolean(pageChapterId && match.chapterId && pageChapterId === match.chapterId);
+            },
+            _markCurrentUnitCompleted() {
+                if (this._cellData.currentChapterId) {
+                    this._completedInSession.add(this._cellData.currentChapterId);
+                }
             },
             _getChapterIdFromPage() {
                 const match = String(window.location.href || '').match(/(?:[?&#]|^)chapterId=(\d+)/i);
                 return match ? match[1] : '';
-            },
-            _matchesChapterId($element, chapterId) {
-                const element = $element.get(0);
-                if (!element || !chapterId) return false;
-
-                const values = [
-                    element.id,
-                    element.getAttribute('data-chapterid'),
-                    element.getAttribute('data-chapter-id'),
-                    element.getAttribute('chapterid'),
-                    element.getAttribute('href'),
-                    element.getAttribute('data-href'),
-                    element.getAttribute('onclick'),
-                ];
-                const link = element.querySelector('a[href]');
-                if (link) values.push(link.getAttribute('href'));
-
-                return values.some((value) => {
-                    if (!value) return false;
-                    return (String(value).match(/\d+/g) || []).includes(chapterId);
-                });
             },
             _isElementRendered(element) {
                 if (!element || !element.isConnected) return false;
@@ -583,6 +612,7 @@
             _handleVideoEnded(e) {
                 const title = this._cellData.currentVideoTitle;
                 console.warn(`%c============'${title}' 播放完成=============`, "color:#4CAF50;font-weight:bold");
+                this._markCurrentUnitCompleted();
                 this._isPlaying = false;
                 this._clearCheckInterval();
                 setTimeout(() => this.nextUnit(), 1000);
