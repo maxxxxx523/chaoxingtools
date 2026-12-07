@@ -20,6 +20,7 @@ const POLL_INTERVAL_MS = 1500;
 
 let stopping = false;
 let scriptSource = '';
+let coursePageReached = false;
 const pageStates = new WeakMap();
 
 function ensureParentDirectory(filePath) {
@@ -74,6 +75,13 @@ function normalizeUrl(value) {
     } catch {
         return value;
     }
+}
+
+function shouldNavigateToCourse(currentUrl, desiredUrl, pageReached, navigationAttempted) {
+    return Boolean(desiredUrl &&
+        currentUrl !== desiredUrl &&
+        !pageReached &&
+        !navigationAttempted);
 }
 
 function isLearningHost(hostname) {
@@ -304,17 +312,6 @@ async function processPage(page) {
 
     const currentUrl = normalizeUrl(url);
     const desiredUrl = normalizeUrl(COURSE_URL);
-    if (desiredUrl && currentUrl !== desiredUrl && !state.courseNavigationAttempted) {
-        state.courseNavigationAttempted = true;
-        log(`Login page cleared; opening course: ${COURSE_URL}`);
-        try {
-            await page.goto(COURSE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        } catch (error) {
-            log(`Course page navigation will retry after the page settles: ${error.message.split('\n')[0]}`);
-            state.courseNavigationAttempted = false;
-        }
-        return;
-    }
 
     let probe;
     try {
@@ -324,6 +321,27 @@ async function processPage(page) {
             title: document.title,
         }));
     } catch {
+        return;
+    }
+
+    if (probe?.ready || (desiredUrl && currentUrl === desiredUrl)) {
+        coursePageReached = true;
+    }
+
+    if (shouldNavigateToCourse(
+        currentUrl,
+        desiredUrl,
+        coursePageReached,
+        state.courseNavigationAttempted
+    )) {
+        state.courseNavigationAttempted = true;
+        log(`Login page cleared; opening course: ${COURSE_URL}`);
+        try {
+            await page.goto(COURSE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        } catch (error) {
+            log(`Course page navigation will retry after the page settles: ${error.message.split('\n')[0]}`);
+            state.courseNavigationAttempted = false;
+        }
         return;
     }
 
@@ -478,5 +496,6 @@ module.exports = {
     isLoginPage,
     loginPageHandler,
     normalizeUrl,
+    shouldNavigateToCourse,
 };
 
