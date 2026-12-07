@@ -100,6 +100,7 @@
 | `browser-runner.js` | 通过 Playwright 打开浏览器、登录并注入脚本 |
 | `v3_optimized.js` | 课程页面的视频播放与小节切换逻辑 |
 | `使用说明.md` | 简明使用说明 |
+| `CHANGELOG.md` | 版本更新与问题修复记录 |
 ## 开发检查
 ```powershell
 npm install

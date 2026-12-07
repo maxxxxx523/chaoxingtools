@@ -26,9 +26,12 @@
 
     function waitForCoursePage() {
         let attempts = 0;
-        const maxAttempts = 20;
+        const maxAttempts = 60;
         window[BOOT_TIMER_KEY] = setInterval(() => {
-            if ($('#coursetree').length > 0) {
+            const tree = $('#coursetree');
+            const chapterRows = tree.children('ul').children('li');
+            const learningNodes = chapterRows.find('.posCatalog_select:not(.firstLayer)');
+            if (chapterRows.length > 0 && learningNodes.length > 0) {
                 clearInterval(window[BOOT_TIMER_KEY]);
                 window[BOOT_TIMER_KEY] = null;
                 initializePlayer();
@@ -38,7 +41,7 @@
             if (attempts >= maxAttempts) {
                 clearInterval(window[BOOT_TIMER_KEY]);
                 window[BOOT_TIMER_KEY] = null;
-                console.error('%c脚本启动超时：未检测到课程目录（#coursetree）。请确认当前处于课程播放页。', 'color:#F44336;font-weight:bold');
+                console.error('%c脚本启动超时：课程目录内容尚未加载完成。请确认当前处于课程播放页并刷新重试。', 'color:#F44336;font-weight:bold');
             }
         }, 1000);
     }
@@ -402,20 +405,24 @@
                 const cells = el.children("ul").children("li");
                 this._cellData.cells = cells.length;
                 let nCellCounts = 0;
-                let foundCurrent = false;
+                const chapterId = this._getChapterIdFromPage();
+                let currentMatch = null;
+                let visibleActiveMatch = null;
+                let lastActiveMatch = null;
 
                 cells.each((i, v) => {
                     const nCells = $(v).find('.posCatalog_select:not(.firstLayer)');
                     nCellCounts += nCells.length;
                     nCells.each((j, e) => {
                         const _el = $(e);
+                        const match = { chapterIndex: i, cellIndex: j, element: _el };
+                        if (chapterId && this._matchesChapterId(_el, chapterId)) {
+                            currentMatch = match;
+                        }
                         if (_el.hasClass("posCatalog_active")) {
-                            this._cellData.currentCellIndex = i;
-                            this._cellData.currentNCellIndex = j;
-                            foundCurrent = true;
-                            const titleSpan = _el.find('.posCatalog_name')[0];
-                            if (titleSpan) {
-                                this._cellData.currentVideoTitle = $(titleSpan).attr('title');
+                            lastActiveMatch = match;
+                            if (this._isElementRendered(e)) {
+                                visibleActiveMatch = match;
                             }
                         }
                     });
@@ -423,14 +430,83 @@
 
                 this._cellData.nCells = nCellCounts;
 
-                if (!foundCurrent && nCellCounts > 0) {
+                const positionSource = currentMatch ? '课程地址' : (visibleActiveMatch || lastActiveMatch ? '当前激活节点' : '');
+                const selectedMatch = currentMatch || visibleActiveMatch || lastActiveMatch;
+                if (selectedMatch) {
+                    this._cellData.currentCellIndex = selectedMatch.chapterIndex;
+                    this._cellData.currentNCellIndex = selectedMatch.cellIndex;
+                    const titleSpan = selectedMatch.element.find('.posCatalog_name')[0];
+                    this._cellData.currentVideoTitle = titleSpan ? ($(titleSpan).attr('title') || '') : '';
+                } else if (nCellCounts > 0) {
                     console.warn("%c未找到当前激活的视频节点，可能需要手动选择", "color:#FF9800");
                 }
 
-                console.log(`%c课程信息: ${this._cellData.cells}章, ${this._cellData.nCells}节, 当前: 第${this._cellData.currentCellIndex + 1}章第${this._cellData.currentNCellIndex + 1}节`, "color:#607D8B");
+                if (selectedMatch) {
+                    this._scrollIntoTreeView(selectedMatch.element.get(0));
+                }
+
+                console.log(`%c课程信息: ${this._cellData.cells}章, ${this._cellData.nCells}节, 当前: 第${this._cellData.currentCellIndex + 1}章第${this._cellData.currentNCellIndex + 1}节${positionSource ? `（按${positionSource}定位）` : ''}`, "color:#607D8B");
+            },
+            _getChapterIdFromPage() {
+                const match = String(window.location.href || '').match(/(?:[?&#]|^)chapterId=(\d+)/i);
+                return match ? match[1] : '';
+            },
+            _matchesChapterId($element, chapterId) {
+                const element = $element.get(0);
+                if (!element || !chapterId) return false;
+
+                const values = [
+                    element.id,
+                    element.getAttribute('data-chapterid'),
+                    element.getAttribute('data-chapter-id'),
+                    element.getAttribute('chapterid'),
+                    element.getAttribute('href'),
+                    element.getAttribute('data-href'),
+                    element.getAttribute('onclick'),
+                ];
+                const link = element.querySelector('a[href]');
+                if (link) values.push(link.getAttribute('href'));
+
+                return values.some((value) => {
+                    if (!value) return false;
+                    return (String(value).match(/\d+/g) || []).includes(chapterId);
+                });
+            },
+            _isElementRendered(element) {
+                if (!element || !element.isConnected) return false;
+                const style = window.getComputedStyle(element);
+                return style.display !== 'none' &&
+                    style.visibility !== 'hidden' &&
+                    element.getClientRects().length > 0;
+            },
+            _scrollIntoTreeView(element) {
+                if (!this._isElementRendered(element)) return;
+
+                let scrollParent = element.parentElement;
+                while (scrollParent && scrollParent !== document.body && scrollParent !== document.documentElement) {
+                    const style = window.getComputedStyle(scrollParent);
+                    const canScroll = /(auto|scroll|overlay)/i.test(style.overflowY) &&
+                        scrollParent.scrollHeight > scrollParent.clientHeight;
+                    if (canScroll) break;
+                    scrollParent = scrollParent.parentElement;
+                }
+
+                if (!scrollParent || scrollParent === document.body || scrollParent === document.documentElement) {
+                    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    return;
+                }
+
+                const itemRect = element.getBoundingClientRect();
+                const parentRect = scrollParent.getBoundingClientRect();
+                if (itemRect.top < parentRect.top || itemRect.bottom > parentRect.bottom) {
+                    const itemCenter = itemRect.top + itemRect.height / 2;
+                    const parentCenter = parentRect.top + parentRect.height / 2;
+                    scrollParent.scrollTop += itemCenter - parentCenter;
+                }
             },
             _getTreeContainer() {
-                if (!this._treeContainerEl) {
+                const cachedElement = this._treeContainerEl && this._treeContainerEl.get(0);
+                if (!cachedElement || !cachedElement.isConnected) {
                     const el = $('#coursetree');
                     if (el.length <= 0) {
                         throw new Error("找不到视频列表");
