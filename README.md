@@ -1,5 +1,16 @@
+<div align="center">
+
 # chaoxingtools
-学习通视频自动播放
+
+**学习通视频自动播放**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Windows](https://img.shields.io/badge/Platform-Windows-0078D4.svg)](#系统要求)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg)](#系统要求)
+[![Release](https://img.shields.io/github/v/release/maxxxxx523/chaoxingtools)](https://github.com/maxxxxx523/chaoxingtools/releases)
+
+</div>
+
 面向 Windows 的学习通课程播放辅助工具，通过 Microsoft Edge 或 Google Chrome 自动登录、打开课程，并加载本地的 `v3_optimized.js` 课程播放脚本。
 > 本项目仅用于个人学习和课程播放辅助。请遵守学校与平台规则，不要绕过验证码、人脸识别、统一认证或其他安全校验；脚本不会自动填写或解答章节测验。
 ## 下载与发行版
@@ -138,3 +149,7 @@ npm run build:release
 - 生成 `release/学习通启动器-v1.12.9-win64.zip`。
 
 如果构建机器没有 Edge，可临时使用 `npm run build:release -- -SkipSmokeTest` 跳过浏览器冒烟测试，但发布前仍应在有 Edge 或 Chrome 的 Windows 机器上完成一次实际启动验证。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE) 开源许可证。

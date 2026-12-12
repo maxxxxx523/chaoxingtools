@@ -3,6 +3,7 @@
   "version": "1.12.9",
   "private": true,
   "description": "Double-click launcher for the local Xuexitong course player script.",
+  "license": "MIT",
   "scripts": {
     "check": "node --check browser-runner.js && node --check v3_optimized.js",
     "build:release": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./build-release.ps1"
