@@ -2,11 +2,17 @@
 学习通视频自动播放
 面向 Windows 的学习通课程播放辅助工具，通过 Microsoft Edge 或 Google Chrome 自动登录、打开课程，并加载本地的 `v3_optimized.js` 课程播放脚本。
 > 本项目仅用于个人学习和课程播放辅助。请遵守学校与平台规则，不要绕过验证码、人脸识别、统一认证或其他安全校验；脚本不会自动填写或解答章节测验。
+## 下载与发行版
+
+正式发行包位于 `release/学习通启动器-v1.12.9-win64.zip`。解压后双击 `学习通启动器.exe` 即可使用，无需安装 Node.js。修改账号或课程时双击同目录下的 `学习通设置.exe`。
+
+发行版是未进行商业代码签名的个人构建，首次运行时 Windows SmartScreen 可能显示“未知发布者”提示。
+
 ## 功能
 - 双击启动，无需先打开浏览器
 - 优先使用 Microsoft Edge，也可回退到 Google Chrome
 - 保存账号、课程地址和浏览器登录状态
-- 使用加密方式保存密码
+- 使用 Windows DPAPI 加密保存密码
 - 自动检测并尝试登录账号密码
 - 验证码、短信验证或统一认证时保留在浏览器中手动处理
 - 自动加载课程播放脚本：
@@ -18,9 +24,10 @@
 ## 系统要求
 - Windows
 - Microsoft Edge 或 Google Chrome
-- Node.js 20 或更高版本
-- PowerShell
+- 使用发行版时不需要安装 Node.js 或 PowerShell
 ## 安装
+普通用户请直接使用发行版压缩包。以下步骤仅用于源码开发和重新构建：
+
 1. 下载或克隆本仓库，并保留目录结构：
    ```powershell
    git clone https://github.com/maxxxxx523/chaoxingtools.git
@@ -37,16 +44,16 @@
    node_modules/
    ```
 ## 首次使用
-1. 双击 `启动学习通.cmd`。
+1. 双击 `学习通启动器.exe`。
 2. 在设置窗口中填写：
    - 学习通账号
    - 密码
    - 课程播放页地址
-3. 点击 `Save`。
+3. 点击 `保存`。
 课程地址应填写进入课程后的播放页面，而不是学习通首页或课程列表首页。
 浏览器会自动打开并尝试登录。若页面要求验证码、短信验证、人脸识别或学校统一认证，请在浏览器窗口中手动完成。登录状态会保存在专用浏览器配置中，后续通常无需重复登录。
 ## 以后使用
-直接双击 `启动学习通.cmd`。启动器会：
+直接双击 `学习通启动器.exe`。启动器会：
 - 查找并打开 Microsoft Edge 或 Google Chrome
 - 自动登录已保存的账号
 - 打开配置的课程播放页
@@ -61,9 +68,9 @@
 ```
 修改此变量后请重新打开终端或重新登录 Windows。
 ## 修改账号或课程
-双击 `设置学习通账号.cmd`，修改账号、密码或课程地址后点击 `Save`。
-保存设置时关闭浏览器窗口后，再次双击 `启动学习通.cmd`。
-设置窗口中的“Launch automatically after saving”选项可控制保存后是否立即启动课程播放器。
+双击 `学习通设置.exe`，修改账号、密码或课程地址后点击 `保存`。
+保存设置时请先关闭浏览器窗口；再次双击 `学习通启动器.exe` 即可启动。
+设置窗口中的“保存后立即启动课程播放器”选项可控制保存后是否立即启动。
 ## 配置与日志
 启动器在当前 Windows 用户的本地目录中保存配置：
 ```text
@@ -82,8 +89,8 @@
 ## 常见问题
 ### 找不到 Microsoft Edge 或 Google Chrome
 确认浏览器已安装在标准目录，或通过 `XUEXITONG_BROWSER_PATH` 指定浏览器可执行文件的完整路径。
-### 找不到 Node.js
-安装 Node.js 20 或更高版本，并确认 `node.exe` 位于系统 `PATH` 或标准安装目录中。
+### 是否需要安装 Node.js
+正式发行版不需要安装 Node.js，浏览器运行时已经打包在启动器中。只有从源码运行或重新构建时才需要 Node.js 20 或更高版本。
 ### 页面要求验证码或额外验证
 请在打开的浏览器窗口中手动完成。安全验证不会被脚本绕过。
 ### 脚本未启动或提示未检测到课程目录
@@ -95,11 +102,17 @@
 ## 项目文件
 | 文件 | 用途 |
 | --- | --- |
-| `启动学习通.cmd` | 普通启动入口 |
-| `设置学习通账号.cmd` | 打开账号和课程设置 |
-| `launch.ps1` | Windows 启动器、设置窗口和进程管理 |
+| `学习通启动器.exe` | Release 版普通启动入口，内置浏览器运行时 |
+| `学习通设置.exe` | Release 版账号和课程设置入口 |
+| `启动学习通.cmd` | 旧版源码脚本启动入口 |
+| `设置学习通账号.cmd` | 旧版源码脚本设置入口 |
+| `launch.ps1` | 旧版 PowerShell 启动器、设置窗口和进程管理 |
 | `browser-runner.js` | 通过 Playwright 打开浏览器、登录并注入脚本 |
 | `v3_optimized.js` | 课程页面的视频播放与小节切换逻辑 |
+| `launcher/Program.cs` | Release 版原生 Windows 启动器、设置窗口和内置运行时解压逻辑 |
+| `launcher/SettingsLauncher.cs` | 独立的设置入口程序 |
+| `build-release.ps1` | 生成并验证单文件 EXE 与发布压缩包 |
+| `launcher/app.manifest` | 声明 Per-Monitor V2 DPI 感知和 Windows 兼容性 |
 | `使用说明.md` | 简明使用说明 |
 | `CHANGELOG.md` | 版本更新与问题修复记录 |
 ## 开发检查
@@ -108,3 +121,20 @@ npm install
 npm run check
 ```
 检查命令会用 `node --check` 校验两个 JavaScript 主文件的语法。
+
+## 构建 Windows Release
+
+```powershell
+npm install
+npm run build:release
+```
+
+构建脚本会：
+- 检查两个 JavaScript 主文件。
+- 将 Node.js、Playwright、`browser-runner.js` 和 `v3_optimized.js` 压缩嵌入启动器。
+- 生成原生 Windows 图形界面程序 `release/学习通启动器/学习通启动器.exe`。
+- 生成设置入口 `学习通设置.exe`。
+- 运行启动器自检和无头 Edge 冒烟测试。
+- 生成 `release/学习通启动器-v1.12.9-win64.zip`。
+
+如果构建机器没有 Edge，可临时使用 `npm run build:release -- -SkipSmokeTest` 跳过浏览器冒烟测试，但发布前仍应在有 Edge 或 Chrome 的 Windows 机器上完成一次实际启动验证。
